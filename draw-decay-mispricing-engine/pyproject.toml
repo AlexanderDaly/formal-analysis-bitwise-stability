@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ddme"
+version = "0.1.0"
+description = "Draw Decay Mispricing Engine - research-only system for testing draw mispricing in Kalshi-style 3-way soccer markets"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pydantic>=2.5",
+]
+
+[project.optional-dependencies]
+analysis = ["polars>=0.20", "duckdb>=0.10", "pyarrow>=14", "matplotlib>=3.7"]
+dev = ["pytest>=7.4", "hypothesis>=6.90", "ruff>=0.3", "mypy>=1.8"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ddme*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

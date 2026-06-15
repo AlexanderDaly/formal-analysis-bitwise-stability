@@ -23,4 +23,24 @@ Contents of the spec:
 14. Prototype plan · 15. Libraries · 16. Pseudocode · 17. Repo layout ·
 18. First-week roadmap · Appendices (assumptions, "kill it fast" checklist, glossary).
 
-**Status:** specification. No code yet — see §14/§18 for the build order.
+## Code status (Day 1–2 of the roadmap)
+
+The math core is implemented and tested:
+
+- `ddme/models.py` — typed `MatchState` / `ModelParams` (pydantic).
+- `ddme/model/poisson.py` — truncated remaining-goals convolution.
+- `ddme/model/dixon_coles.py` — low-score dependence correction.
+- `ddme/model/intensity.py` — baseline (clock decay) + strong (state-aware) remaining-xG.
+- `ddme/model/fair_value.py` — `fair_value(state, params) -> Probs` (HOME/DRAW/AWAY).
+- `tests/` — property tests (sum-to-1, monotone draw decay, decay→1 at FT, red-card shift, DC>indep).
+- `scripts/demo_decay_curve.py` — prints the tied-match decay curve.
+
+```bash
+pip install -e ".[dev]"
+pytest -q                          # 11 passing
+python scripts/demo_decay_curve.py # sanity: P(DRAW) climbs 0.28 -> 0.95 in a 0-0 match
+```
+
+**Not yet built** (see §6–§16 of DESIGN.md): ingestion, snapshot storage, backtest
+engine, signal/sizing/exit engines, dashboard. The fair-value layer is intentionally
+pure (no microstructure inputs) so the residual stays attributable to the market.

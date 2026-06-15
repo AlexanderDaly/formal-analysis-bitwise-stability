@@ -1,0 +1,101 @@
+"""Typed data models (DESIGN.md S7).
+
+Pydantic models for the point-in-time state the model consumes and the params
+that configure it. Kept dependency-light so the math layer can be imported
+without the storage/live stack.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+
+class Period(str, Enum):
+    PRE = "PRE"
+    FIRST_HALF = "1H"
+    HALFTIME = "HT"
+    SECOND_HALF = "2H"
+    FULLTIME = "FT"
+
+
+Contract = Literal["HOME", "DRAW", "AWAY"]
+ModelMode = Literal["baseline", "strong"]
+
+
+class MatchState(BaseModel):
+    """Point-in-time match state available to the model at decision time.
+
+    Every field here must be knowable from records with local_ts <= decision time
+    (DESIGN.md S8). Live-event fields are optional so the baseline can run on
+    clock+score alone.
+    """
+
+    event_id: str
+    minute: float = Field(ge=0, description="elapsed regular-time minutes")
+    period: Period = Period.FIRST_HALF
+    is_halftime: bool = False
+    is_active_play: bool = True
+
+    score_home: int = Field(ge=0, default=0)
+    score_away: int = Field(ge=0, default=0)
+
+    # live-event aggregates (None => baseline ignores them)
+    red_home: int = 0
+    red_away: int = 0
+    shots_home: Optional[int] = None
+    shots_away: Optional[int] = None
+    sot_home: Optional[int] = None
+    sot_away: Optional[int] = None
+    xg_home: Optional[float] = None
+    xg_away: Optional[float] = None
+    xg_home_w5: Optional[float] = None
+    xg_away_w5: Optional[float] = None
+    momentum_home: Optional[float] = None
+    momentum_away: Optional[float] = None
+
+    @property
+    def is_tied(self) -> bool:
+        return self.score_home == self.score_away
+
+    @property
+    def score_state(self) -> str:
+        d = self.score_home - self.score_away
+        if d == 0:
+            return "TIED"
+        side = "HOME" if d > 0 else "AWAY"
+        mag = min(abs(d), 2)
+        return f"{side}_LEAD_{mag}{'+' if abs(d) > 2 else ''}"
+
+
+class ModelParams(BaseModel):
+    """Configuration for fair_value (DESIGN.md S3-S5)."""
+
+    mode: ModelMode = "baseline"
+    version: str = "baseline-0.1.0"
+
+    # total regulation length incl. expected stoppage (DESIGN.md S3.4)
+    t_total: float = 92.0
+
+    # pre-match per-90 expected goals per side (anchors total scoring rate)
+    lambda_home0: float = 1.35
+    lambda_away0: float = 1.25
+
+    # Dixon-Coles dependence (0 => independent Poisson)
+    rho: float = -0.05
+
+    jmax: int = 10
+
+    # --- strong-model multipliers (DESIGN.md S5a); ignored in baseline ---
+    # red card: drop carded team's intensity, raise opponent's
+    redcard_self_mult: float = 0.75
+    redcard_opp_mult: float = 1.15
+    # late-half phase uplift (smooth, applied to remaining intensity)
+    phase_late_uplift: float = 1.10
+    # game-state: leader eases off, trailer pushes
+    leader_mult: float = 0.92
+    trailer_mult: float = 1.08
+    # weight on live xG-rate vs pre-match prior when blending (0..1)
+    live_xg_weight: float = 0.5

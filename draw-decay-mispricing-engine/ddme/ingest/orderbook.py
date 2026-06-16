@@ -60,7 +60,7 @@ class KalshiOrderBook:
         p_no = max(self.no)
         return 100 - p_no, self.no[p_no]
 
-    def _depth_cents(self, book: dict[int, int], best_price: int, levels: int, descending: bool) -> int:
+    def _depth_cents(self, book: dict[int, int], levels: int, descending: bool) -> int:
         prices = sorted(book, reverse=descending)[:levels]
         return sum(book[p] for p in prices)
 
@@ -76,8 +76,8 @@ class KalshiOrderBook:
         bid_px, bid_sz = bid
         ask_px, ask_sz = ask
         # cumulative top-N depth: YES bids descending, NO bids descending (=YES asks)
-        bid_depth = self._depth_cents(self.yes, bid_px, depth_levels, descending=True)
-        ask_depth = self._depth_cents(self.no, 100 - ask_px, depth_levels, descending=True)
+        bid_depth = self._depth_cents(self.yes, depth_levels, descending=True)
+        ask_depth = self._depth_cents(self.no, depth_levels, descending=True)
         return MarketQuote(
             contract=contract,
             bid=bid_px / 100.0,

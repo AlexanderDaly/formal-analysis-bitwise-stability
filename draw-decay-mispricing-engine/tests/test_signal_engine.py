@@ -52,6 +52,21 @@ def test_exit_sells_into_halftime():
     assert sig.reason == "ht_reprice"
 
 
+def test_restart_vol_does_not_fire_in_first_half_stoppage():
+    # minute overlaps the restart band but it's still 1H stoppage -> must NOT sell
+    pos = Position(contracts=100, entry_px=0.41, cell="TIED|1H")
+    s = _snap(match_minute=46.0, period=Period.FIRST_HALF)
+    sig = evaluate(s, pos, Exposure(), Config())
+    assert not (sig.action == Action.SELL and sig.reason == "restart_vol")
+
+
+def test_restart_vol_fires_in_second_half():
+    pos = Position(contracts=100, entry_px=0.41, cell="TIED|2H")
+    s = _snap(match_minute=46.0, period=Period.SECOND_HALF)
+    sig = evaluate(s, pos, Exposure(), Config())
+    assert sig.action == Action.SELL and sig.reason == "restart_vol"
+
+
 def test_exit_on_state_break():
     pos = Position(contracts=100, entry_px=0.41)
     s = _snap(score_home=1, score_away=0, score_state="HOME_LEAD_1")

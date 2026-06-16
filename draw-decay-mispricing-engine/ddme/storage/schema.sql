@@ -4,11 +4,11 @@
 
 CREATE TABLE IF NOT EXISTS snapshots (
   event_id           TEXT    NOT NULL,
-  contract           TEXT    NOT NULL,      -- 'HOME' | 'DRAW' | 'AWAY'
+  contract           TEXT    NOT NULL CHECK (contract IN ('HOME','DRAW','AWAY')),
   snapshot_ts        DOUBLE  NOT NULL,      -- local receive time (epoch s)
   exch_ts            DOUBLE,
   match_minute       DOUBLE,
-  period             TEXT,                  -- 'PRE'|'1H'|'HT'|'2H'|'FT'
+  period             TEXT    CHECK (period IN ('PRE','1H','HT','2H','FT')),
   is_halftime        INTEGER,
   is_active_play     INTEGER,
   score_home         INTEGER,
@@ -21,21 +21,23 @@ CREATE TABLE IF NOT EXISTS snapshots (
   residual           DOUBLE,
   model_version      TEXT,
   event_adjacent     INTEGER,
-  data_quality       TEXT
+  data_quality       TEXT,
+  -- prevent duplicate materialization of the same row on replay/re-run
+  UNIQUE (event_id, contract, snapshot_ts)
 );
 CREATE INDEX IF NOT EXISTS idx_snap_event_ts ON snapshots(event_id, snapshot_ts);
 CREATE INDEX IF NOT EXISTS idx_snap_cell ON snapshots(score_state, period, contract);
 
 CREATE TABLE IF NOT EXISTS settlements (
   event_id  TEXT PRIMARY KEY,
-  outcome   TEXT NOT NULL                  -- 'HOME'|'DRAW'|'AWAY'
+  outcome   TEXT NOT NULL CHECK (outcome IN ('HOME','DRAW','AWAY'))
 );
 
 CREATE TABLE IF NOT EXISTS paper_fills (
   event_id    TEXT,
-  contract    TEXT,
+  contract    TEXT CHECK (contract IN ('HOME','DRAW','AWAY')),
   ts          DOUBLE,
-  side        TEXT,                         -- 'BUY'|'SELL'
+  side        TEXT CHECK (side IN ('BUY','SELL')),
   price       DOUBLE,
   qty         DOUBLE,
   fee         DOUBLE,

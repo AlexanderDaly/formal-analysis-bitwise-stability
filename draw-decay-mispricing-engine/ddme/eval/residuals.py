@@ -55,7 +55,11 @@ def build_rows(
     rows: list[Row] = []
     for event_id, snaps in by_event.items():
         snaps = sorted(snaps, key=lambda s: s.snapshot_ts)
-        draw_outcome = int(outcomes.get(event_id) == "DRAW")
+        if event_id not in outcomes:
+            # a missing outcome silently mislabelled as non-draw would poison the
+            # whole residual surface; fail loudly instead.
+            raise KeyError(f"no settled outcome for event_id {event_id!r}")
+        draw_outcome = int(outcomes[event_id] == "DRAW")
         for idx, s in enumerate(snaps):
             fwd = float("nan")
             target_ts = s.snapshot_ts + horizon_s
@@ -94,10 +98,12 @@ def _block_bootstrap_ci(
     rng = np.random.default_rng(seed)
     by_event: dict[str, list[float]] = {}
     for r in rows:
+        if np.isnan(r.residual):  # NaNs would collapse the bootstrap mean
+            continue
         by_event.setdefault(r.event_id, []).append(r.residual)
     event_ids = list(by_event.keys())
     if len(event_ids) < 2:
-        vals = [r.residual for r in rows]
+        vals = [v for vs in by_event.values() for v in vs]  # finite residuals only
         m = float(np.mean(vals)) if vals else float("nan")
         return m, m
     means = []
@@ -109,7 +115,11 @@ def _block_bootstrap_ci(
 
 
 def _forward_corr(rows: list[Row]) -> float:
-    pairs = [(r.residual, r.forward_move) for r in rows if not np.isnan(r.forward_move)]
+    pairs = [
+        (r.residual, r.forward_move)
+        for r in rows
+        if not np.isnan(r.forward_move) and not np.isnan(r.residual)
+    ]
     if len(pairs) < 3:
         return float("nan")
     a = np.array([p[0] for p in pairs])

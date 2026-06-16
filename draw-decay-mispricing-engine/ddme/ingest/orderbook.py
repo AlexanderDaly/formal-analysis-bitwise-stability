@@ -36,6 +36,9 @@ class KalshiOrderBook:
         self.no = {int(p): int(s) for p, s in no_levels if int(s) > 0}
 
     def apply_delta(self, side: str, price: int, delta: int) -> None:
+        side = str(side).lower()
+        if side not in ("yes", "no"):
+            raise ValueError(f"orderbook delta side must be 'yes' or 'no', got {side!r}")
         book = self.yes if side == "yes" else self.no
         new = book.get(int(price), 0) + int(delta)
         if new <= 0:

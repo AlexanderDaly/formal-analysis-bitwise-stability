@@ -28,6 +28,8 @@ def remaining_goal_pmf(lam: float, jmax: int = DEFAULT_JMAX) -> np.ndarray:
     """
     if lam < 0:
         raise ValueError(f"remaining expected goals must be >= 0, got {lam}")
+    if jmax < 0:
+        raise ValueError(f"jmax must be >= 0, got {jmax}")
     k = np.arange(jmax + 1)
     p = poisson.pmf(k, mu=lam)
     total = p.sum()

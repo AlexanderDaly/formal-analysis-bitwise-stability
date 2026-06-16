@@ -61,6 +61,14 @@ class Exposure:
         self.per_match[event_id] = self.per_match.get(event_id, 0.0) + dollars
         self.per_cell[cell] = self.per_cell.get(cell, 0.0) + dollars
 
+    def release(self, event_id: str, cell: str, dollars: float) -> None:
+        """Unwind exposure on an exit so sizing caps free up for re-entries.
+
+        Clamped at 0 so rounding/partial-fill drift can't drive a budget negative.
+        """
+        self.per_match[event_id] = max(0.0, self.per_match.get(event_id, 0.0) - dollars)
+        self.per_cell[cell] = max(0.0, self.per_cell.get(cell, 0.0) - dollars)
+
 
 def _tradable(snap: Snapshot, cfg: Config) -> bool:
     """No-trade zone (DESIGN.md S9)."""

@@ -170,7 +170,10 @@ def run_backtest(
         result.n_signals += 1
         fill_book = _book_at_or_after(events, i, e.local_ts + cfg.cost.latency_ms / 1000.0)
         if fill_book is None:
-            fill_book = quote
+            # no recorded book at/after the latency target -> we cannot honestly
+            # fill. Skip (counts against fill rate) rather than fabricate a fill
+            # from the stale pre-latency quote, which would bias the sim optimistic.
+            continue
 
         if sig.action == Action.BUY:
             f = simulate_taker_fill("BUY", sig.contracts, fill_book, cfg.cost)
@@ -193,6 +196,8 @@ def run_backtest(
             f = simulate_taker_fill("SELL", qty, fill_book, cfg.cost)
             if f.filled_qty > 0:
                 fee = trade_fee(f.price, f.filled_qty, cfg.cost)
+                # release exposure at entry cost basis so caps free up for re-entries
+                exposure.release(snap.event_id, pos.cell, f.filled_qty * pos.entry_px)
                 pos.contracts -= f.filled_qty
                 cash += f.filled_qty * f.price - fee
                 mid_cash += f.filled_qty * snap.mid

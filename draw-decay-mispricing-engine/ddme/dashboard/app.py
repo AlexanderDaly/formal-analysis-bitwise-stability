@@ -34,8 +34,12 @@ def _run() -> None:
     cfg, params = Config(), ModelParams()
     frames: list = []
 
+    from dataclasses import replace
+
     def hook(snap, signal, position) -> None:
-        frames.append((snap, signal, position))
+        # Position is mutated in place by the engine; snapshot a copy so earlier
+        # frames don't show later state.
+        frames.append((snap, signal, replace(position)))
 
     res = run_backtest(log, params=params, cfg=cfg, cadence_s=10.0, on_decision=hook)
     if not frames:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from ddme.models import Snapshot
+from ddme.models import Period, Snapshot
 from ddme.signal.config import Config
 
 if TYPE_CHECKING:  # avoid circular import at runtime
@@ -28,8 +28,10 @@ def evaluate_exit(snap: Snapshot, position: "Position", cfg: Config) -> Optional
     if snap.is_halftime:
         return Signal(Action.SELL, "ht_reprice", scale=1.0)
 
-    # avoid holding full exposure through the high-vol 2H restart
-    if cfg.exit.restart_min <= snap.match_minute <= cfg.exit.restart_max:
+    # avoid holding full exposure through the high-vol 2H restart. Period-guarded
+    # so 1H stoppage minutes that overlap the configured band don't fire it.
+    if (snap.period == Period.SECOND_HALF
+            and cfg.exit.restart_min <= snap.match_minute <= cfg.exit.restart_max):
         return Signal(Action.SELL, "restart_vol", scale=1.0)
 
     # take profit: repricing realized

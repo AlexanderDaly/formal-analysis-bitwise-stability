@@ -64,5 +64,7 @@ def test_dixon_coles_increases_draw_mass_vs_independent() -> None:
 
 
 def test_negative_minute_rejected() -> None:
-    with pytest.raises(Exception):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
         _state(-1.0)

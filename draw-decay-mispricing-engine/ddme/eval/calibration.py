@@ -25,6 +25,12 @@ def reliability_curve(
 ) -> list[ReliabilityBin]:
     probs = np.asarray(probs, float)
     outcomes = np.asarray(outcomes, float)
+    if n_bins < 1:
+        raise ValueError(f"n_bins must be >= 1, got {n_bins}")
+    if probs.shape != outcomes.shape:
+        raise ValueError(f"probs/outcomes shape mismatch: {probs.shape} vs {outcomes.shape}")
+    if probs.size and (probs.min() < 0.0 or probs.max() > 1.0):
+        raise ValueError("probs must lie in [0, 1]")
     edges = np.linspace(0.0, 1.0, n_bins + 1)
     bins: list[ReliabilityBin] = []
     for lo, hi in zip(edges[:-1], edges[1:]):

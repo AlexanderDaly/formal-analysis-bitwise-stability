@@ -47,6 +47,8 @@ def cvar(losses: np.ndarray, alpha: float = 0.05) -> float:
     Pass per-trade PnL where a goal/card hit while in position to get goal-shock
     CVaR (DESIGN.md S12). Returns a signed PnL (negative = loss).
     """
+    if not 0.0 < alpha <= 1.0:
+        raise ValueError(f"alpha must be in (0, 1], got {alpha}")
     x = np.asarray(losses, float)
     if x.size == 0:
         return 0.0

@@ -45,6 +45,8 @@ def build_snapshot(
     """
     probs = fair_value(state, params)
     model_p = probs.get(quote.contract)
+    if model_p is None:  # defensive: keep failures deterministic, never None - float
+        raise ValueError(f"model probability missing for contract {quote.contract}")
     return Snapshot(
         event_id=state.event_id,
         contract=quote.contract,

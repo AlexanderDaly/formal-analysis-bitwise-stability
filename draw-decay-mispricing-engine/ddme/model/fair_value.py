@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from ddme.model.dixon_coles import apply_dixon_coles
 from ddme.model.intensity import remaining_xg
 from ddme.model.poisson import joint_goal_pmf, outcome_probs_from_joint
-from ddme.models import MatchState, ModelParams
+from ddme.models import Contract, MatchState, ModelParams
 
 
 class Probs(BaseModel):
@@ -29,8 +29,11 @@ class Probs(BaseModel):
     lambda_away: float
     model_version: str
 
-    def get(self, contract: str) -> float:
-        return {"HOME": self.home, "DRAW": self.draw, "AWAY": self.away}[contract]
+    def get(self, contract: Contract) -> float:
+        try:
+            return {"HOME": self.home, "DRAW": self.draw, "AWAY": self.away}[contract]
+        except KeyError:
+            raise ValueError(f"contract must be HOME|DRAW|AWAY, got {contract!r}")
 
 
 def fair_value(state: MatchState, params: ModelParams | None = None) -> Probs:

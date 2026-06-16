@@ -66,35 +66,45 @@ def build_signer():
 def discover_mapping(signer, event_ticker: str) -> dict[str, str]:
     """Resolve the three market tickers for an event via REST.
 
-    Uses each market's yes_sub_title/subtitle to guess HOME/DRAW/AWAY; if the
-    guess is ambiguous it aborts and asks for an explicit --map.
+    DRAW is auto-detected from each market's subtitle, but HOME/AWAY require
+    knowing which team is which -- which the API subtitle does not reliably give.
+    Rather than return a partial map (which would silently subscribe to only one
+    ticker and break the 3-way contract), this aborts and prints a ready-to-edit
+    --map template so the operator fills HOME/AWAY explicitly.
     """
     from ddme.ingest.kalshi_rest import KalshiREST
 
     markets = KalshiREST(signer).get_markets(event_ticker)
-    mapping: dict[str, str] = {}
-    for m in markets:
-        label = (m.get("yes_sub_title") or m.get("subtitle") or "").lower()
-        ticker = m["ticker"]
-        if any(k in label for k in ("draw", "tie")):
-            mapping[ticker] = "DRAW"
-        # HOME/AWAY require domain knowledge of team names; left to --map
-    if list(mapping.values()).count("DRAW") != 1 or len(markets) != 3:
+    tickers = [m["ticker"] for m in markets]
+    draw = [
+        m["ticker"] for m in markets
+        if any(k in (m.get("yes_sub_title") or m.get("subtitle") or "").lower()
+               for k in ("draw", "tie"))
+    ]
+    others = [t for t in tickers if t not in draw]
+    if len(markets) != 3 or len(draw) != 1 or len(others) != 2:
         raise SystemExit(
-            "could not unambiguously map markets; pass explicit --map "
-            f"(found markets: {[m['ticker'] for m in markets]})"
+            f"could not resolve a 3-way market set for {event_ticker} "
+            f"(found {tickers}); pass explicit --map TICKER:CONTRACT x3"
         )
-    return mapping
+    raise SystemExit(
+        "HOME/AWAY cannot be inferred from the API; re-run with explicit --map:\n"
+        f"  --map {others[0]}:HOME {draw[0]}:DRAW {others[1]}:AWAY\n"
+        "(swap HOME/AWAY to match the actual home side)"
+    )
 
 
 def make_game_state(state_file: str | None) -> object:
     """Game-state provider: poll an operator-edited JSON file, else manual clock."""
     if state_file:
         path = Path(state_file)
+        # single fallback instance so the clock advances consistently when the
+        # file is briefly missing, instead of resetting on every poll.
+        fallback = ManualGameState(kickoff_ts=time.time())
 
         def read() -> dict:
             if not path.exists():
-                return ManualGameState().snapshot()
+                return fallback.snapshot()
             return json.loads(path.read_text())
 
         return CallbackGameState(read)
@@ -117,9 +127,20 @@ async def run(args: argparse.Namespace) -> None:
 
     try:
         async with KalshiWebSocket(signer, list(mapping)) as ws:
-            async for msg in ws.stream():
+            agen = ws.stream().__aiter__()
+            while True:
+                # bound the wait so full-time is detected even if the book goes
+                # quiet -- otherwise capture could hang past FT and never settle.
+                try:
+                    msg = await asyncio.wait_for(agen.__anext__(), timeout=args.cadence)
+                except asyncio.TimeoutError:
+                    msg = None
+                except StopAsyncIteration:
+                    break
+
                 now = time.time()
-                session.handle_message(msg, now)
+                if msg is not None:
+                    session.handle_message(msg, now)
                 session.maybe_emit_game_state(now)
                 snap = gs.snapshot()
                 if snap.get("period") == "FT":

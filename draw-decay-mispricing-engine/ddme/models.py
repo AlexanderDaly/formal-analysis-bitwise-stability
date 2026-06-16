@@ -42,17 +42,17 @@ class MatchState(BaseModel):
     score_home: int = Field(ge=0, default=0)
     score_away: int = Field(ge=0, default=0)
 
-    # live-event aggregates (None => baseline ignores them)
-    red_home: int = 0
-    red_away: int = 0
-    shots_home: Optional[int] = None
-    shots_away: Optional[int] = None
-    sot_home: Optional[int] = None
-    sot_away: Optional[int] = None
-    xg_home: Optional[float] = None
-    xg_away: Optional[float] = None
-    xg_home_w5: Optional[float] = None
-    xg_away_w5: Optional[float] = None
+    # live-event aggregates (None => baseline ignores them); counts/xG are non-negative
+    red_home: int = Field(ge=0, default=0)
+    red_away: int = Field(ge=0, default=0)
+    shots_home: Optional[int] = Field(ge=0, default=None)
+    shots_away: Optional[int] = Field(ge=0, default=None)
+    sot_home: Optional[int] = Field(ge=0, default=None)
+    sot_away: Optional[int] = Field(ge=0, default=None)
+    xg_home: Optional[float] = Field(ge=0, default=None)
+    xg_away: Optional[float] = Field(ge=0, default=None)
+    xg_home_w5: Optional[float] = Field(ge=0, default=None)
+    xg_away_w5: Optional[float] = Field(ge=0, default=None)
     momentum_home: Optional[float] = None
     momentum_away: Optional[float] = None
 
@@ -77,16 +77,16 @@ class ModelParams(BaseModel):
     version: str = "baseline-0.1.0"
 
     # total regulation length incl. expected stoppage (DESIGN.md S3.4)
-    t_total: float = 92.0
+    t_total: float = Field(gt=0, default=92.0)
 
     # pre-match per-90 expected goals per side (anchors total scoring rate)
-    lambda_home0: float = 1.35
-    lambda_away0: float = 1.25
+    lambda_home0: float = Field(ge=0, default=1.35)
+    lambda_away0: float = Field(ge=0, default=1.25)
 
     # Dixon-Coles dependence (0 => independent Poisson)
     rho: float = -0.05
 
-    jmax: int = 10
+    jmax: int = Field(ge=0, default=10)
 
     # --- strong-model multipliers (DESIGN.md S5a); ignored in baseline ---
     # red card: drop carded team's intensity, raise opponent's
@@ -98,17 +98,23 @@ class ModelParams(BaseModel):
     leader_mult: float = 0.92
     trailer_mult: float = 1.08
     # weight on live xG-rate vs pre-match prior when blending (0..1)
-    live_xg_weight: float = 0.5
+    live_xg_weight: float = Field(ge=0, le=1, default=0.5)
 
 
 class MarketQuote(BaseModel):
-    """Top-of-book for one contract at a point in time (prices in [0,1])."""
+    """Top-of-book for one contract at a point in time (prices in [0,1]).
+
+    Prices are constrained to [0,1] and sizes to >=0. A transiently *crossed*
+    book (ask < bid) is NOT rejected here -- it is a real, if brief, market state
+    that the snapshotter flags via data_quality='CROSSED_BOOK' rather than
+    crashing the live loop.
+    """
 
     contract: Contract
-    bid: float
-    ask: float
-    bid_size: float = 0.0
-    ask_size: float = 0.0
+    bid: float = Field(ge=0, le=1)
+    ask: float = Field(ge=0, le=1)
+    bid_size: float = Field(ge=0, default=0.0)
+    ask_size: float = Field(ge=0, default=0.0)
 
     @property
     def mid(self) -> float:

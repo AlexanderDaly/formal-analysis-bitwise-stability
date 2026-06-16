@@ -8,7 +8,7 @@ downstream (convolution, outcome collapse) is shared. Microstructure features
 
 from __future__ import annotations
 
-from ddme.models import MatchState, ModelParams
+from ddme.models import MatchState, ModelParams, Period
 
 
 def remaining_fraction(minute: float, t_total: float) -> float:
@@ -93,7 +93,14 @@ def strong_remaining_xg(state: MatchState, params: ModelParams) -> tuple[float, 
 
 
 def remaining_xg(state: MatchState, params: ModelParams) -> tuple[float, float]:
-    """Dispatch to baseline or strong remaining-xG per params.mode."""
+    """Dispatch to baseline or strong remaining-xG per params.mode.
+
+    Once the feed marks full time, no goals remain regardless of the fixed
+    `t_total` prior: lock remaining xG to 0 so fair_value collapses onto the
+    observed result instead of projecting phantom goals past the final whistle.
+    """
+    if state.period == Period.FULLTIME:
+        return 0.0, 0.0
     if params.mode == "baseline":
         return baseline_remaining_xg(state, params)
     return strong_remaining_xg(state, params)

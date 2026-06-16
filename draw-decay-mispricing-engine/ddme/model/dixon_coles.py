@@ -47,7 +47,12 @@ def apply_dixon_coles(
     keep a valid distribution and warn-free behaviour for research use.
     """
     if rho == 0.0:
-        return joint
+        # match the nonzero path's contract: return a normalized copy, never the
+        # caller's array (avoids aliasing side effects).
+        total = joint.sum()
+        if total <= 0:
+            raise ValueError("joint pmf has non-positive total mass")
+        return joint / total
     out = joint.copy()
     jmax_h, jmax_a = joint.shape
     # Only final scores 0 or 1 are affected; map to additional-goal indices.

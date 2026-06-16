@@ -69,6 +69,32 @@ That is falsification criterion **F2** firing on purpose: a real, forward-predic
 residual destroyed by spread + slippage + fees. The harness is built to surface
 exactly this, not to hide it.
 
-**Not yet built** (see §16e/§6 of DESIGN.md): live Kalshi ingestion, DuckDB
-materialization, and the operator dashboard. The fair-value layer is intentionally
-pure (no microstructure inputs) so the residual stays attributable to the market.
+## Code status (Kalshi ingestion adapter)
+
+Live market-data capture is implemented, with network transport separated from
+processing so the core is unit-tested without a socket:
+
+- `ddme/ingest/kalshi_auth.py` — RSA-PSS request signing (KalshiSigner).
+- `ddme/ingest/orderbook.py` — L2 book maintainer + YES/NO → contract price conversion
+  (best YES ask = 100 − best NO bid), depth, normalization to `MarketQuote`.
+- `ddme/ingest/game_state.py` — score/clock providers (`ManualGameState` fallback + feed callback).
+- `ddme/ingest/capture.py` — `CaptureSession`: parsed messages + game state → event log
+  (byte-compatible with the backtest engine, so a captured match replays unchanged).
+- `ddme/ingest/kalshi_ws.py`, `kalshi_rest.py` — async WS/REST transport (lazy `websockets`/`httpx`).
+- `scripts/capture_match.py` — production capture CLI (creds via `KALSHI_KEY_ID` / `KALSHI_PEM_PATH`).
+
+```bash
+pip install -e ".[dev,live]"   # 'live' adds websockets/httpx/cryptography/tenacity
+pytest -q                       # 34 passing
+# live capture (needs creds + network):
+KALSHI_KEY_ID=... KALSHI_PEM_PATH=... python scripts/capture_match.py \
+    --map TICKER_HOME:HOME TICKER_TIE:DRAW TICKER_AWAY:AWAY \
+    --out data/raw/civ_ecu.ndjson --state-file data/raw/civ_ecu.state.json
+```
+
+The ingest package imports cleanly even without `websockets`/`httpx` (lazy imports);
+only live capture needs them. Captured logs feed the existing backtest/eval loop verbatim.
+
+**Not yet built** (see §16e of DESIGN.md): DuckDB materialization of snapshots and
+the operator dashboard. A real sports clock/score feed adapter plugs into the
+`GameStateProvider` interface (the manual provider is the v1 fallback).

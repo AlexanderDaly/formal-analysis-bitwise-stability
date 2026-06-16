@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable, Optional
 
 from ddme.backtest.cost_model import trade_fee
 from ddme.backtest.fill_model import simulate_taker_fill
@@ -96,7 +97,12 @@ def run_backtest(
     params: ModelParams | None = None,
     cfg: Config | None = None,
     cadence_s: float = 7.0,
+    on_decision: Optional[Callable[["Snapshot", Signal, Position], None]] = None,
 ) -> BacktestResult:
+    """Replay one match. `on_decision(snap, signal, position)` is called at every
+    decision tick (same loop live and backtest use); the dashboard hooks here so
+    it renders from the exact engine state rather than a parallel reimplementation.
+    """
     params = params or ModelParams()
     cfg = cfg or Config()
 
@@ -156,6 +162,8 @@ def run_backtest(
         result.snapshots.append(snap)
 
         sig: Signal = evaluate(snap, pos, exposure, cfg)
+        if on_decision is not None:
+            on_decision(snap, sig, pos)
         if sig.action == Action.HOLD:
             continue
 

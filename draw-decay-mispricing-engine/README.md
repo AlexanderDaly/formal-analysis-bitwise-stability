@@ -95,6 +95,32 @@ KALSHI_KEY_ID=... KALSHI_PEM_PATH=... python scripts/capture_match.py \
 The ingest package imports cleanly even without `websockets`/`httpx` (lazy imports);
 only live capture needs them. Captured logs feed the existing backtest/eval loop verbatim.
 
-**Not yet built** (see §16e of DESIGN.md): DuckDB materialization of snapshots and
-the operator dashboard. A real sports clock/score feed adapter plugs into the
-`GameStateProvider` interface (the manual provider is the v1 fallback).
+## Code status (DuckDB materialization, operator dashboard, live-path verification)
+
+The system is now feature-complete for research/paper use:
+
+- `ddme/storage/duckdb_store.py` — materialize snapshots/settlements/fills into DuckDB
+  and query the residual surface in SQL (lazy `duckdb`, `.[analysis]`).
+- `ddme/dashboard/render.py` — dependency-free text operator console (probability
+  surface, residual, market, risk flags, signal, calibration warning).
+- `ddme/dashboard/app.py` — optional Streamlit UI over the same objects (`.[dashboard]`).
+- `scripts/replay_dashboard.py` — replays a log through the **real engine's** `on_decision`
+  hook (no parallel code path) and prints operator frames.
+- Live-path verification: `tests/test_live_path_replay.py` drives recorded-shape Kalshi
+  messages (`data/samples/kalshi_ws_sample.json`) through the WS parser (fake transport)
+  and through CaptureSession → event log → backtest, confirming a real capture replays
+  through the unchanged research loop.
+
+```bash
+pip install -e ".[dev,live,analysis,dashboard]"
+pytest -q                              # 42 passing
+python scripts/replay_dashboard.py     # operator console on a synthetic match
+streamlit run ddme/dashboard/app.py -- data/raw/match.ndjson   # optional UI
+```
+
+**Verified here:** model core, no-lookahead backtest, signal/sizing/exit logic,
+residual surface + calibration, Kalshi order-book normalization, capture→backtest
+parity, DuckDB materialization, and the operator console — all on synthetic/recorded
+fixtures. **Not verified:** the live WS/REST socket against the real Kalshi API
+(no creds/network here) — smoke-test against Kalshi's demo before trusting it. A real
+sports clock/score feed plugs into the `GameStateProvider` interface (manual = v1 fallback).

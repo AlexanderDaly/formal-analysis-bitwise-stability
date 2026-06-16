@@ -1,0 +1,10 @@
+[
+  {"type": "subscribed", "id": 1, "msg": {"channel": "orderbook_delta", "sid": 7}},
+  {"type": "orderbook_snapshot", "sid": 7, "msg": {"market_ticker": "KXSOCCER-CIV-ECU-TIE", "yes": [[38, 120], [37, 200], [36, 90]], "no": [[58, 80], [57, 150], [56, 60]]}},
+  {"type": "orderbook_delta", "sid": 7, "msg": {"market_ticker": "KXSOCCER-CIV-ECU-TIE", "side": "yes", "price": 39, "delta": 70}},
+  {"type": "trade", "msg": {"market_ticker": "KXSOCCER-CIV-ECU-TIE", "yes_price": 41, "count": 25, "taker_side": "yes", "ts": 1718500000}},
+  {"type": "orderbook_delta", "sid": 7, "msg": {"market_ticker": "KXSOCCER-CIV-ECU-TIE", "side": "no", "price": 58, "delta": -80}},
+  {"type": "ping"},
+  {"type": "orderbook_delta", "sid": 7, "msg": {"market_ticker": "KXSOCCER-CIV-ECU-TIE", "side": "yes", "price": 40, "delta": 110}},
+  {"type": "orderbook_delta", "sid": 7, "msg": {"market_ticker": "KXSOCCER-CIV-ECU-TIE", "side": "no", "price": 55, "delta": 40}}
+]

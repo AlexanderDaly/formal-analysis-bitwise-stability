@@ -41,6 +41,34 @@ pytest -q                          # 11 passing
 python scripts/demo_decay_curve.py # sanity: P(DRAW) climbs 0.28 -> 0.95 in a 0-0 match
 ```
 
-**Not yet built** (see §6–§16 of DESIGN.md): ingestion, snapshot storage, backtest
-engine, signal/sizing/exit engines, dashboard. The fair-value layer is intentionally
+## Code status (Day 3–5: pipeline end-to-end)
+
+The full research loop now runs on synthetic data:
+
+- `ddme/eventlog/` — append-only ndjson writer + point-in-time replay (rejects out-of-order logs).
+- `ddme/storage/` — `schema.sql` (S7) + `snapshotter.py` (shared by live and backtest).
+- `ddme/signal/` — `config.py`, `engine.py` (S9), `sizing.py` (S10 min-of-caps), `exits.py` (S11).
+- `ddme/backtest/` — `cost_model.py`, `fill_model.py` (no mid-fills, latency, partials),
+  `engine.py` (no-lookahead, dual PnL), `cv.py` (match-level walk-forward).
+- `ddme/eval/` — `metrics.py` (Brier/log-loss/MDD/edge-captured/CVaR),
+  `calibration.py` (reliability + ECE gate), `residuals.py` (S13 grouping + block-bootstrap CI).
+- `ddme/synthetic.py` — fixture match/market generator with an **injected** market lag.
+- `scripts/run_backtest.py` — generates data, backtests, prints model quality + residual surface + PnL.
+
+```bash
+pip install -e ".[dev]"
+pytest -q                          # 26 passing
+python scripts/run_backtest.py     # full pipeline on a synthetic dataset
+```
+
+**Demonstration result (synthetic fixture, proves plumbing only):** the residual
+surface recovers the injected signature — `TIED` cell residual `+0.020`,
+bootstrap CI `[+0.008,+0.031]`, positive forward-move correlation — yet the
+executable PnL is **negative** while mid-to-mid is positive (edge captured ≈ −0.5).
+That is falsification criterion **F2** firing on purpose: a real, forward-predictive
+residual destroyed by spread + slippage + fees. The harness is built to surface
+exactly this, not to hide it.
+
+**Not yet built** (see §16e/§6 of DESIGN.md): live Kalshi ingestion, DuckDB
+materialization, and the operator dashboard. The fair-value layer is intentionally
 pure (no microstructure inputs) so the residual stays attributable to the market.

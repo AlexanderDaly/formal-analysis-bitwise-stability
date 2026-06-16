@@ -99,3 +99,64 @@ class ModelParams(BaseModel):
     trailer_mult: float = 1.08
     # weight on live xG-rate vs pre-match prior when blending (0..1)
     live_xg_weight: float = 0.5
+
+
+class MarketQuote(BaseModel):
+    """Top-of-book for one contract at a point in time (prices in [0,1])."""
+
+    contract: Contract
+    bid: float
+    ask: float
+    bid_size: float = 0.0
+    ask_size: float = 0.0
+
+    @property
+    def mid(self) -> float:
+        return 0.5 * (self.bid + self.ask)
+
+    @property
+    def spread(self) -> float:
+        return self.ask - self.bid
+
+    @property
+    def microprice(self) -> float:
+        denom = self.bid_size + self.ask_size
+        if denom <= 0:
+            return self.mid
+        # size-weighted toward the side with more depth
+        return (self.ask * self.bid_size + self.bid * self.ask_size) / denom
+
+
+class Snapshot(BaseModel):
+    """One row of joint state for one (event, contract) at one instant (S7)."""
+
+    event_id: str
+    contract: Contract
+    snapshot_ts: float
+    exch_ts: Optional[float] = None
+
+    # game state (subset of MatchState denormalized onto the row)
+    match_minute: float
+    period: Period
+    is_halftime: bool
+    is_active_play: bool
+    score_home: int
+    score_away: int
+    score_state: str
+
+    # market microstructure
+    best_bid: float
+    best_ask: float
+    bid_size: float
+    ask_size: float
+    mid: float
+    spread: float
+
+    # model outputs (filled by the model layer, never by market data)
+    model_p: Optional[float] = None
+    residual: Optional[float] = None
+    model_version: Optional[str] = None
+
+    # bookkeeping
+    event_adjacent: bool = False
+    data_quality: str = "OK"

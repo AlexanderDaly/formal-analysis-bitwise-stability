@@ -124,3 +124,28 @@ parity, DuckDB materialization, and the operator console — all on synthetic/re
 fixtures. **Not verified:** the live WS/REST socket against the real Kalshi API
 (no creds/network here) — smoke-test against Kalshi's demo before trusting it. A real
 sports clock/score feed plugs into the `GameStateProvider` interface (manual = v1 fallback).
+
+## Code status (model fitting + isotonic recalibration)
+
+Closes falsification criterion **F4** — a residual is only *market* mispricing if
+the model is calibrated, so the model is now **fitted** rather than guessed:
+
+- `ddme/model/fit.py` — Dixon-Coles MLE: `fit_league_rates()` (→ `ModelParams`
+  anchors) and the canonical per-team `fit_dixon_coles()` (attack/defence ratings
+  + home advantage + `rho`), with optional exponential time-decay weighting.
+- `ddme/eval/recalibration.py` — isotonic recalibration via pool-adjacent-violators
+  (no sklearn dependency): `IsotonicCalibrator`, `PerCellCalibrator` (per
+  conditioning cell with a global fallback for sparse cells), and `ThreeWayCalibrator`
+  (HOME/DRAW/AWAY, renormalised). All serialize to/from dict.
+- `scripts/fit_model.py` — fits league rates from scorelines, then shows per-cell
+  isotonic recalibration lowering ECE/Brier/log-loss **out-of-sample** on backtest
+  snapshots (train on early matches, test on later).
+
+```bash
+pytest -q                       # 53 passing
+python scripts/fit_model.py     # DC fit + out-of-sample recalibration demo
+```
+
+The recalibration gates the residual: only after `p̂` is calibrated in a cell can a
+residual there be attributed to the market. Wiring a fitted+calibrated model into
+the live snapshotter is the natural next step.

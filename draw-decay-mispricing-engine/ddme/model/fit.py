@@ -47,8 +47,21 @@ def _tau(hg: np.ndarray, ag: np.ndarray, lh: np.ndarray, la: np.ndarray, rho: fl
 def _time_weights(ages_days: np.ndarray | None, half_life_days: float | None, n: int) -> np.ndarray:
     if ages_days is None or half_life_days is None:
         return np.ones(n)
-    xi = math.log(2.0) / half_life_days
-    return np.exp(-xi * np.asarray(ages_days, float))
+    if half_life_days <= 0:
+        raise ValueError("half_life_days must be > 0")
+    ages = np.asarray(ages_days, float)
+    if ages.shape != (n,):
+        raise ValueError("ages_days must have one entry per match")
+    xi = math.log(2.0) / float(half_life_days)
+    return np.exp(-xi * ages)
+
+
+def _validate_goals(arr: np.ndarray, what: str) -> np.ndarray:
+    """Ensure goal counts are non-negative integers (no silent float truncation)."""
+    a = np.asarray(arr, float)
+    if np.any(a < 0) or not np.all(np.equal(a, np.floor(a))):
+        raise ValueError(f"{what} must be non-negative integers")
+    return a.astype(int)
 
 
 def _neg_log_lik(hg, ag, lh, la, rho, weights) -> float:
@@ -93,7 +106,10 @@ def fit_league_rates(
     """
     if len(scores) < 5:
         raise ValueError("need at least 5 matches to fit league rates")
-    arr = np.asarray(scores, dtype=int)
+    arr = np.asarray(scores, float)
+    if arr.ndim != 2 or arr.shape[1] != 2:
+        raise ValueError("scores must be a sequence of (home_goals, away_goals)")
+    arr = _validate_goals(arr, "scores")
     hg, ag = arr[:, 0], arr[:, 1]
     w = _time_weights(np.asarray(ages_days) if ages_days is not None else None,
                       half_life_days, len(scores))
@@ -107,6 +123,8 @@ def fit_league_rates(
     x0 = np.array([math.log(max(hg.mean(), 0.1)), math.log(max(ag.mean(), 0.1)), -0.05])
     res = minimize(nll, x0, method="L-BFGS-B",
                    bounds=[(-3, 3), (-3, 3), RHO_BOUNDS])
+    if not res.success or not np.isfinite(res.fun):
+        raise RuntimeError(f"fit_league_rates did not converge: {res.message}")
     log_lh, log_la, rho = res.x
     return LeagueFit(
         lambda_home=math.exp(log_lh),
@@ -156,8 +174,8 @@ def fit_dixon_coles(
 
     home_i = np.array([idx[m[0]] for m in matches])
     away_i = np.array([idx[m[1]] for m in matches])
-    hg = np.array([m[2] for m in matches], dtype=int)
-    ag = np.array([m[3] for m in matches], dtype=int)
+    hg = _validate_goals([m[2] for m in matches], "match home goals")
+    ag = _validate_goals([m[3] for m in matches], "match away goals")
     w = _time_weights(np.asarray(ages_days) if ages_days is not None else None,
                       half_life_days, len(matches))
 
@@ -181,6 +199,8 @@ def fit_dixon_coles(
     x0 = np.concatenate([np.zeros(n_att), np.zeros(n), [0.25, -0.05]])
     bounds = [(-3, 3)] * n_att + [(-3, 3)] * n + [(-1, 1), RHO_BOUNDS]
     res = minimize(nll, x0, method="L-BFGS-B", bounds=bounds)
+    if not res.success or not np.isfinite(res.fun):
+        raise RuntimeError(f"fit_dixon_coles did not converge: {res.message}")
     attack, defence, home_adv, rho = unpack(res.x)
     return DixonColesFit(
         teams=teams,

@@ -39,7 +39,8 @@ def part_a_fit_rates(rng: np.random.Generator) -> None:
         lh = float(rng.lognormal(np.log(1.4), 0.3))
         la = float(rng.lognormal(np.log(1.2), 0.3))
         scores.append((int(rng.poisson(lh)), int(rng.poisson(la))))
-        true_h.append(lh); true_a.append(la)
+        true_h.append(lh)
+        true_a.append(la)
     fit = fit_league_rates(scores)
     print("=== A. Dixon-Coles league fit (MLE on full-time scorelines) ===")
     print(f"  matches            : {fit.n_matches}")
@@ -66,7 +67,9 @@ def part_b_recalibrate(seed: int = 7, n_matches: int = 120) -> None:
             for s in res.snapshots:
                 if s.model_p is None:
                     continue
-                p.append(s.model_p); y.append(draw); cells.append(_cell(s))
+                p.append(s.model_p)
+                y.append(draw)
+                cells.append(_cell(s))
         return np.array(p), np.array(y), np.array(cells, dtype=object)
 
     ptr, ytr, ctr = gather(train_ids)

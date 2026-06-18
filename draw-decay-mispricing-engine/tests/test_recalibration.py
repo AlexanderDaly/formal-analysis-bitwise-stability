@@ -64,6 +64,73 @@ def test_three_way_renormalises_to_one():
     assert all(0.0 <= x <= 1.0 for x in (h, d, a))
 
 
+def test_one_point_fit_returns_learned_constant():
+    # a cell where the model emits a single constant probability: calibration
+    # must map it to the empirical outcome rate, not pass it through unchanged.
+    p = np.full(400, 0.40)
+    y = np.array([1.0] * 280 + [0.0] * 120)  # empirical rate 0.70
+    cal = IsotonicCalibrator.fit(p, y)
+    assert cal.x.size == 1
+    assert abs(cal.predict_one(0.40) - 0.70) < 1e-6
+    assert abs(cal.predict_one(0.95) - 0.70) < 1e-6  # constant for all inputs
+
+
+def test_unfitted_calibrator_is_identity():
+    cal = IsotonicCalibrator()  # never fitted
+    assert abs(cal.predict_one(0.37) - 0.37) < 1e-9
+
+
+def test_per_cell_non_string_keys_hit_their_own_map():
+    rng = np.random.default_rng(5)
+    n = 1200
+    # two integer cells with different base rates; predictions constant per cell
+    cells = np.array(([0] * 600) + ([1] * 600), dtype=object)
+    p = np.where(cells == 0, 0.3, 0.6).astype(float)
+    y = np.concatenate([
+        (rng.uniform(0, 1, 600) < 0.55).astype(float),   # cell 0 true rate ~0.55
+        (rng.uniform(0, 1, 600) < 0.20).astype(float),   # cell 1 true rate ~0.20
+    ])
+    cal = PerCellCalibrator.fit(cells, p, y, min_samples=300)
+    # integer cell keys must resolve to their own fitted maps, not the global one
+    assert cal.predict_one(0, 0.3) > cal.predict_one(1, 0.6)
+    assert abs(cal.predict_one(0, 0.3) - 0.55) < 0.08
+    assert abs(cal.predict_one(1, 0.6) - 0.20) < 0.08
+
+
+def test_three_way_roundtrip_serialization():
+    rng = np.random.default_rng(6)
+    n = 2000
+    P = rng.dirichlet([2, 2, 2], size=n)
+    outcomes = np.where(P[:, 0] >= np.maximum(P[:, 1], P[:, 2]), "HOME",
+                        np.where(P[:, 1] >= P[:, 2], "DRAW", "AWAY")).astype(object)
+    cal = ThreeWayCalibrator.fit(P, outcomes)
+    restored = ThreeWayCalibrator.from_dict(cal.to_dict())
+    a = cal.predict(0.3, 0.4, 0.3)
+    b = restored.predict(0.3, 0.4, 0.3)
+    assert np.allclose(a, b)
+    assert abs(sum(b) - 1.0) < 1e-9
+
+
+def test_input_validation_raises():
+    import pytest
+
+    # sample_weight shape mismatch / negative
+    with pytest.raises(ValueError):
+        IsotonicCalibrator.fit([0.1, 0.2, 0.3], [0, 1, 0], sample_weight=[1.0, 1.0])
+    with pytest.raises(ValueError):
+        IsotonicCalibrator.fit([0.1, 0.2], [0, 1], sample_weight=[1.0, -1.0])
+    # per-cell length mismatch + bad min_samples
+    with pytest.raises(ValueError):
+        PerCellCalibrator.fit(["a", "b"], [0.1, 0.2, 0.3], [0, 1, 0])
+    with pytest.raises(ValueError):
+        PerCellCalibrator.fit(["a", "b"], [0.1, 0.2], [0, 1], min_samples=0)
+    # three-way bad shape + invalid outcome label
+    with pytest.raises(ValueError):
+        ThreeWayCalibrator.fit(np.zeros((4, 2)), ["HOME", "DRAW", "AWAY", "HOME"])
+    with pytest.raises(ValueError):
+        ThreeWayCalibrator.fit(np.full((3, 3), 1 / 3), ["HOME", "DRAW", "TIE"])
+
+
 def test_isotonic_roundtrip_serialization():
     rng = np.random.default_rng(4)
     p = rng.uniform(0, 1, 500)

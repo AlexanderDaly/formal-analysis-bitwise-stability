@@ -36,6 +36,23 @@ def test_too_few_matches_raises():
         fit_league_rates([(1, 0), (0, 0)])
 
 
+def test_non_integer_goals_rejected():
+    import pytest
+
+    with pytest.raises(ValueError):
+        fit_league_rates([(1.9, 0), (0, 1), (2, 2), (1, 1), (0, 0), (3, 1)])
+
+
+def test_bad_time_decay_rejected():
+    import pytest
+
+    scores = [(1, 0), (0, 1), (2, 2), (1, 1), (0, 0), (3, 1)]
+    with pytest.raises(ValueError):
+        fit_league_rates(scores, ages_days=[1, 2, 3, 4, 5, 6], half_life_days=0)
+    with pytest.raises(ValueError):
+        fit_league_rates(scores, ages_days=[1, 2], half_life_days=30)  # wrong length
+
+
 def test_team_fit_ranks_strong_above_weak():
     rng = np.random.default_rng(2)
     # STRONG scores a lot and concedes little; WEAK the reverse; MID in between.
